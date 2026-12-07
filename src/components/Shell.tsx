@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Flame, LogOut, Menu, Moon, Search, Sun, X } from "lucide-react";
-import { actions, selectMe, useStore } from "@/lib/store";
+import { actions, selectMe, useStore, useSyncStatus, type SyncStatus } from "@/lib/store";
 import { levelFor } from "@/lib/engine";
 import { PointerGlow, ScrollProgress } from "@/components/motion";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -20,6 +20,17 @@ const NAV = [
   { href: "/circles", label: "Circles" },
   { href: "/partners", label: "Partners" },
 ];
+
+const SYNC_LABEL: Record<SyncStatus, string> = {
+  live: "Live shared database connected",
+  connecting: "Connecting to the shared database…",
+  off: "Demo mode · changes stay in this browser",
+  empty: "Database connected but not seeded yet · demo mode",
+  error: "Shared database unreachable · demo mode",
+};
+const SYNC_DOT: Record<SyncStatus, string> = {
+  live: "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]", connecting: "bg-amber-400", off: "bg-slate-400", empty: "bg-amber-400", error: "bg-rose-400",
+};
 
 // Secondary pages: shown in the footer and mobile menu to keep the header calm.
 const MORE = [
@@ -52,6 +63,7 @@ function DesktopNav({ isAdmin, isTeam }: { isAdmin: boolean; isTeam: boolean }) 
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const s = useStore();
+  const sync = useSyncStatus();
   const me = selectMe(s);
   const [open, setOpen] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -78,7 +90,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <Suspense fallback={null}><ShaderBackdrop /></Suspense>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-[100] focus:top-2 focus:left-2 btn btn-primary">Skip to content</a>
       <header className="print:hidden sticky top-3 z-50 mx-auto mt-3 w-[min(96%,1240px)]">
-        <div className="glass-bar flex items-center justify-between gap-3 px-3 py-2 sm:px-4">
+        <div className="glass-bar flex items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4">
           <Link href="/" aria-label="InteractUp home" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
             <LiquidLogo size={34} />
             <span className="chrome-text">InteractUp</span>
@@ -86,8 +98,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Suspense fallback={<nav aria-label="Primary" className="hidden md:block" />}>
             <DesktopNav isAdmin={me?.role === "admin"} isTeam={!!me && s.team.some((t) => t.member_id === me.id)} />
           </Suspense>
-          <div className="flex items-center gap-2">
-            <button className="btn !py-2" aria-label="Search or ask (Ctrl K)" onClick={() => setPalette(true)}>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button className="btn hidden !py-2 sm:inline-flex" aria-label="Search or ask (Ctrl K)" onClick={() => setPalette(true)}>
               <Search size={16} />
             </button>
             <span className="hidden sm:inline-flex"><SoundToggle /></span>
@@ -104,7 +116,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <button className="btn hidden !p-2 md:inline-flex" aria-label="Sign out" title="Sign out" onClick={() => actions.signOut()}><LogOut size={16} /></button>
               </>
             ) : (
-              <Link href="/signin" className="btn btn-primary !py-1.5">Join / Sign in</Link>
+              <Link href="/signin" className="btn btn-primary !px-3 !py-1.5"><span className="sm:hidden">Sign in</span><span className="hidden sm:inline">Join / Sign in</span></Link>
             )}
             <button className="btn !p-2 md:hidden" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? <X size={16} /> : <Menu size={16} />}
@@ -112,7 +124,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         {open && (
-          <nav aria-label="Mobile" onClick={() => setOpen(false)} className="glass-bar mt-2 grid gap-1 px-4 py-3 md:hidden">
+          <nav aria-label="Mobile" onClick={() => setOpen(false)} className="glass-bar mobile-menu mt-2 grid max-h-[calc(100dvh-96px)] gap-0.5 overflow-y-auto px-3 py-3 md:hidden">
+            <button className="rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => setPalette(true)}>Search or ask…</button>
             {[...NAV, ...MORE].map((n) => <Link key={n.href} href={n.href} className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">{n.label}</Link>)}
             {me && <Link href="/passport" className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">My Passport</Link>}
             {me && s.team.some((t) => t.member_id === me.id) && <Link href="/team" className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">Team portal</Link>}
@@ -134,7 +147,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
           <div>
             <p>Data shown in this build is demonstration data unless labelled “reported by InteractUp”.</p>
-            <button className="mt-3 underline hover:text-fg" onClick={() => actions.resetDemo()}>Reset demo data</button>
+            <p className="mt-3 flex items-center gap-2 text-xs" role="status">
+              <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${SYNC_DOT[sync]}`} />
+              {SYNC_LABEL[sync]}
+            </p>
+            {sync !== "live" && <button className="mt-3 underline hover:text-fg" onClick={() => actions.resetDemo()}>Reset demo data</button>}
           </div>
         </div>
       </footer>

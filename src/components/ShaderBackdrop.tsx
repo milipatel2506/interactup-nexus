@@ -47,11 +47,13 @@ const mix = (hex: string, w: number) => {
   return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 };
 const pastel = (p: Preset): Preset => ({ ...p, color1: mix(p.color1, 0.2), color2: mix(p.color2, 0.38), color3: mix(p.color3, 0.82), brightness: 1.25, reflection: 0.05 });
-// Day theme: pages whose night colours are red or orange get bright, light palettes instead (no dark red shades).
+// Day theme: the warm (red/orange) pages become a mix of blue and their own soft colours, moving like sea waves
+// (the same water-plane shape the Atlas uses, with a pastel palette).
+const SEA = ["type", "uSpeed", "uStrength", "uDensity", "uFrequency", "uAmplitude", "rotationX", "rotationZ", "positionX", "positionY", "cPolarAngle", "cDistance"] as const;
 const LIGHT_COLORS: Partial<Record<keyof typeof PRESETS, [string, string, string]>> = {
-  events: ["#ffc9b0", "#c9b2ff", "#fff3f8"],
-  streak: ["#ffe08a", "#ffc4dc", "#fff8e6"],
-  launch: ["#ffd2a6", "#fff0b5", "#fffaf0"],
+  events: ["#8fc4ff", "#d3b4ff", "#fff0f6"], // blue + lavender + blush
+  streak: ["#8fd0ff", "#ffd2a0", "#fff8e6"], // blue + gold + cream
+  launch: ["#9ccbff", "#ffc9a6", "#fffaf0"], // blue + peach + cream
 };
 
 const subscribeTheme = (fn: () => void) => {
@@ -83,7 +85,8 @@ export function ShaderBackdrop() {
   const key = presetFor(path);
   const base = PRESETS[key];
   const lc = LIGHT_COLORS[key];
-  const p = light ? { ...pastel(base), ...(lc ? { color1: lc[0], color2: lc[1], color3: lc[2] } : {}) } : base;
+  const seaShape = lc ? Object.fromEntries(SEA.map((k) => [k, PRESETS.atlas[k]])) : {};
+  const p = light ? { ...pastel(base), ...seaShape, ...(lc ? { color1: lc[0], color2: lc[1], color3: lc[2] } : {}) } : base;
   return (
     <div aria-hidden className="shader-backdrop pointer-events-none fixed inset-0 -z-10">
       <ShaderGradientCanvas style={{ position: "absolute", inset: 0 }} pixelDensity={1} fov={45} pointerEvents="none">

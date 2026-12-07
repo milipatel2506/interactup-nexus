@@ -267,6 +267,8 @@ body::after {
 .glass-switch[data-on="true"] { background: linear-gradient(90deg, var(--accent), var(--accent-2)); justify-content: flex-end; }
 .glass-switch-knob { width: 24px; height: 24px; border-radius: 999px; background: radial-gradient(circle at 30% 25%, #fff, #dfe5ff 60%, #aeb8ee); box-shadow: 0 3px 8px rgba(0,0,0,0.45), inset 0 -3px 5px rgba(80,90,180,0.35); }
 .glass-bar:has(nav[aria-label="Mobile"]) { border-radius: 28px; }
+.glass-bar.mobile-menu { border-radius: 24px; background: color-mix(in srgb, var(--surface) 88%, #0b0d24); overscroll-behavior: contain; }
+[data-theme="light"] .glass-bar.mobile-menu { background: rgba(255,255,255,0.94); }
 .text-gradient {
   background: linear-gradient(110deg, var(--accent) 0%, var(--accent-2) 50%, var(--accent-3) 100%);
   background-size: 200% auto;
@@ -304,11 +306,11 @@ body::after {
 [data-theme="light"] body { background: linear-gradient(135deg, #e9e4ff 0%, #dff0ff 45%, #ffe7f1 100%) fixed; }
 [data-theme="light"] .card {
   background:
-    linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0) 45%),
-    linear-gradient(160deg, rgba(255,255,255,0.34), rgba(214,206,255,0.22) 60%, rgba(196,226,255,0.24));
-  -webkit-backdrop-filter: blur(22px) saturate(190%); backdrop-filter: blur(22px) saturate(190%);
-  border-color: rgba(255,255,255,0.75);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -14px 26px -18px rgba(91,91,240,0.35), 0 22px 50px -26px rgba(91,91,240,0.5), 0 4px 14px -8px rgba(194,75,214,0.22);
+    linear-gradient(165deg, rgba(255,255,255,0.30), rgba(255,255,255,0.03) 42%, rgba(255,255,255,0.0) 62%, rgba(255,255,255,0.12)),
+    rgba(255,255,255,0.06);
+  -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.04); backdrop-filter: blur(16px) saturate(210%) brightness(1.04);
+  border-color: rgba(255,255,255,0.8);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), inset 0 0 0 5px rgba(255,255,255,0.14), inset 0 -16px 28px -20px rgba(255,255,255,0.7), 0 22px 46px -28px rgba(40,70,160,0.45), 0 2px 10px -6px rgba(40,70,160,0.25);
 }
 [data-theme="light"] .glass-bar {
   background:
@@ -370,3 +372,41 @@ body::after {
   border: 2px solid rgba(255,255,255,0.85); box-shadow: 0 4px 10px -4px rgba(30,60,90,0.5); }
 .avatar-stack > span:first-child { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) { .drift-blob, .drift-orb { animation: none; } }
+
+/* ===== Growth Universe (home) ===== */
+.galaxy-label { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0.45rem 0.95rem; border-radius: 999px; white-space: nowrap; color: #fff;
+  background: rgba(8, 10, 30, 0.62); border: 1px solid rgba(255, 255, 255, 0.24); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.7); transform: translateY(-6px); }
+.galaxy-label b { font-size: 0.82rem; letter-spacing: 0.22em; }
+.galaxy-label span { font-size: 0.8rem; opacity: 0.8; }
+.portal-ring { background: conic-gradient(from 0deg, transparent 0 18%, var(--c) 40%, transparent 62% 100%); animation: portal-spin 6s linear infinite; filter: drop-shadow(0 0 14px var(--c)); }
+@keyframes portal-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .portal-ring { animation: none; } }
+
+/* Day-theme golden starfield for the Growth Universe home page: warm amber space, soft gold glows, twinkling gold stars.
+   Hidden in the night theme. The WebGL canvas is transparent in this theme, so planets sit on top of it. */
+.galaxy-aurora { display: none; }
+[data-theme="light"] .galaxy-wrap { background: #2a1704; }
+[data-theme="light"] .galaxy-aurora { display: block; position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 120%, #b8741a 0%, #6b3d0a 35%, #2a1704 70%, #130a02 100%); }
+.gold-glow { position: absolute; border-radius: 50%; filter: blur(70px); will-change: transform; }
+.gold-glow.g1 { width: 60%; height: 55%; left: -10%; top: 5%; background: radial-gradient(circle, rgba(255,196,80,.5), transparent 70%); animation: gold-drift 22s ease-in-out infinite alternate; }
+.gold-glow.g2 { width: 55%; height: 50%; right: -8%; bottom: -5%; background: radial-gradient(circle, rgba(255,150,40,.5), transparent 70%); animation: gold-drift 28s ease-in-out infinite alternate-reverse; }
+.gold-stars { position: absolute; inset: 0; background-repeat: repeat; animation: gold-twinkle 5s ease-in-out infinite alternate; }
+.gold-stars.s1 { background-size: 220px 220px; background-image:
+  radial-gradient(1.6px 1.6px at 20px 30px, #ffe9a8, transparent), radial-gradient(1.2px 1.2px at 90px 140px, #ffd36b, transparent),
+  radial-gradient(2px 2px at 160px 70px, #fff3c4, transparent), radial-gradient(1.2px 1.2px at 190px 190px, #ffc84a, transparent), radial-gradient(1.4px 1.4px at 50px 180px, #ffe08a, transparent); }
+.gold-stars.s2 { background-size: 340px 340px; animation-duration: 7s; animation-delay: -2s; background-image:
+  radial-gradient(2.2px 2.2px at 70px 60px, #fff0b8, transparent), radial-gradient(1.6px 1.6px at 250px 120px, #ffd36b, transparent),
+  radial-gradient(2.6px 2.6px at 150px 260px, #ffe9a8, transparent), radial-gradient(1.6px 1.6px at 310px 300px, #ffcf5a, transparent); }
+.gold-stars.s3 { background-size: 520px 520px; animation-duration: 9s; animation-delay: -4s; background-image:
+  radial-gradient(3.2px 3.2px at 120px 90px, rgba(255,240,190,1), rgba(255,200,80,.0) 70%), radial-gradient(3px 3px at 400px 220px, rgba(255,226,140,1), transparent 70%), radial-gradient(3.4px 3.4px at 260px 430px, rgba(255,243,200,1), transparent 70%); filter: drop-shadow(0 0 4px rgba(255,200,80,.9)); }
+@keyframes gold-twinkle { from { opacity: .45; } to { opacity: 1; } }
+@keyframes gold-drift { from { transform: translate3d(-6%, 0, 0) scale(.95); } to { transform: translate3d(8%, 6%, 0) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .gold-glow, .gold-stars { animation: none; } }
+[data-theme="light"] .galaxy-wrap h1, [data-theme="light"] .galaxy-wrap h2, [data-theme="light"] .galaxy-wrap p { text-shadow: 0 2px 18px rgba(20, 8, 0, 0.7); }
+[data-theme="light"] body:has(.galaxy-wrap) .glass-bar { background: rgba(255, 250, 240, 0.86); }
+
+/* Cosmic Guide: the astronaut drifts in from the right on arrival */
+@keyframes guide-enter { from { transform: translate3d(70vw, 24px, 0) rotate(8deg); opacity: 0; } 60% { opacity: 1; } to { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cosmic-guide { animation: none !important; } }

@@ -1,6 +1,10 @@
 "use client";
-// Demo-mode data store (localStorage). The Supabase adapter will implement the same actions.
+// Data store. Demo mode keeps everything in localStorage; when Supabase is configured and seeded it also syncs to the shared database.
+// Every page reads State through useStore() and changes it through `actions`, so the UI is identical in both modes.
 import { useSyncExternalStore } from "react";
+import type { Session, User } from "@supabase/supabase-js";
+import { getSupabase, supabaseConfigured } from "./supabase";
+import { pull, pushChanges } from "./sync";
 import { ANNOUNCEMENTS, CHAPTERS, CIRCLES, EVENTS, MEMBERS, PARTNERS } from "./seed";
 import { applyCheckin, certificateCode } from "./engine";
 import type { Announcement, Chapter, Circle, EventItem, Partner, Profile, Registration } from "./types";
@@ -77,12 +81,138 @@ function hydrate() {
     const raw = window.localStorage.getItem(KEY);
     if (raw) { const parsed = JSON.parse(raw) as State; if (parsed.v === 1) state = { ...initial(), ...parsed }; }
   } catch { /* corrupt storage: fall back to seed */ }
+  queueMicrotask(() => { void bootRemote(); }); // connect to the shared database after first paint
+}
+
+function persist() {
+  try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }
+  listeners.forEach((l) => l());
 }
 
 function commit(next: State) {
+  const prev = state;
   state = next;
-  try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full or blocked */ }
-  listeners.forEach((l) => l());
+  remote.seq++;
+  persist();
+  if (remote.live && !remote.localOnly) enqueuePush(prev, next);
+}
+
+// ---- Live database (Supabase). Used when the env keys exist and the tables answer; otherwise the app stays in local demo mode.
+export type SyncStatus = "off" | "connecting" | "live" | "empty" | "error";
+
+const remote = {
+  status: (supabaseConfigured ? "connecting" : "off") as SyncStatus,
+  live: false, // the first pull succeeded: actions are written to the database
+  localOnly: false, // a demo persona is active: its changes stay on this device
+  authUid: null as string | null,
+  authIds: {} as Record<string, string>, // profile id -> auth user id
+  queue: Promise.resolve() as Promise<unknown>,
+  pending: 0,
+  seq: 0, // bumps on every local change so a slow refresh never overwrites newer work
+  booted: false,
+};
+
+const syncListeners = new Set<() => void>();
+const subscribeSync = (cb: () => void) => { syncListeners.add(cb); return () => syncListeners.delete(cb); };
+function setStatus(s: SyncStatus) {
+  if (remote.status === s) return;
+  remote.status = s;
+  syncListeners.forEach((l) => l());
+}
+export function useSyncStatus(): SyncStatus {
+  return useSyncExternalStore(subscribeSync, () => remote.status, () => "off" as SyncStatus);
+}
+
+/** Replace state with data from the database without sending it back. */
+function applyRemote(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  persist();
+}
+
+function afterQueue(fn: () => Promise<unknown>) {
+  remote.queue = remote.queue.then(fn).catch(() => undefined);
+}
+
+function enqueuePush(prev: State, next: State) {
+  remote.pending++;
+  const ctx = { authUid: remote.authUid, profileId: next.meId };
+  remote.queue = remote.queue
+    .then(async () => {
+      const err = await pushChanges(prev, next, ctx);
+      if (err) {
+        console.warn("[interactup sync]", err);
+        setStatus("error");
+        await refresh(true); // the database is the source of truth: show what it actually accepted
+      }
+    })
+    .catch((e) => { console.warn("[interactup sync]", e); setStatus("error"); })
+    .finally(() => { remote.pending--; });
+}
+
+async function refresh(force = false): Promise<boolean> {
+  const seq = remote.seq;
+  const res = await pull();
+  if ("error" in res) { console.warn("[interactup sync]", res.error); setStatus("error"); return false; }
+  if (!force && (remote.seq !== seq || remote.pending > 0)) return true; // a local change landed mid-fetch; the next poll catches up
+  if (res.data.events?.length === 0 && res.data.profiles?.length === 0) { setStatus("empty"); return false; }
+  remote.authIds = res.authIds;
+  applyRemote(res.data);
+  remote.live = true;
+  setStatus("live");
+  return true;
+}
+
+const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** First sign-in of a new account: build the member profile from the details given at sign-up. */
+function createProfileFor(user: User): string {
+  const md = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const full_name = String(md.full_name || user.email?.split("@")[0] || "New member");
+  const id = uid("m");
+  const me: Profile = {
+    id, full_name, handle: full_name.toLowerCase().replace(/[^a-z0-9]+/g, "") + id.slice(-3), role: "member",
+    chapter_id: typeof md.chapter_id === "string" && md.chapter_id ? md.chapter_id : null,
+    headline: "New member", city: String(md.city || "India"), interests: asList(md.interests), goals: asList(md.goals),
+    xp: 20, streak: 0, best_streak: 0, last_checkin: null,
+  };
+  remote.authIds[id] = user.id;
+  commit({ ...state, profiles: [...state.profiles, me], meId: id });
+  return id;
+}
+
+function adoptSession(session: Session | null) {
+  if (!remote.live) return;
+  if (!session) {
+    remote.authUid = null;
+    const me = state.meId;
+    if (me && remote.authIds[me]) applyRemote({ meId: null }); // a real session ended
+    else if (me) remote.localOnly = true; // a demo persona survives a reload but stays on this device
+    return;
+  }
+  const wasLocal = remote.localOnly;
+  remote.authUid = session.user.id;
+  remote.localOnly = false;
+  const pid = Object.keys(remote.authIds).find((k) => remote.authIds[k] === session.user.id) ?? createProfileFor(session.user);
+  applyRemote({ meId: pid });
+  if (wasLocal) afterQueue(() => refresh(true));
+}
+
+async function bootRemote() {
+  const sb = getSupabase();
+  if (remote.booted || !sb) return;
+  remote.booted = true;
+  try {
+    if (!(await refresh(true))) return;
+    const { data } = await sb.auth.getSession();
+    adoptSession(data.session);
+    sb.auth.onAuthStateChange((event, session) => { if (event !== "INITIAL_SESSION") adoptSession(session); });
+    const tick = () => { if (document.visibilityState === "visible" && remote.live && !remote.localOnly && remote.pending === 0) void refresh(); };
+    window.setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", tick);
+  } catch (e) {
+    console.warn("[interactup sync]", e);
+    setStatus("error");
+  }
 }
 
 const subscribe = (cb: () => void) => { listeners.add(cb); return () => listeners.delete(cb); };
@@ -108,8 +238,38 @@ export const selectMe = (s: State): Profile | null => s.profiles.find((p) => p.i
 const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 9)}`;
 
 export const actions = {
-  signIn(meId: string) { commit({ ...state, meId }); },
-  signOut() { commit({ ...state, meId: null }); },
+  /** Demo persona: explore as a seeded member. In live mode its changes stay on this device. */
+  signIn(meId: string) { remote.localOnly = true; commit({ ...state, meId }); },
+  signOut() {
+    const sb = getSupabase();
+    if (remote.live && remote.authUid && sb) void sb.auth.signOut();
+    const wasLocal = remote.localOnly;
+    remote.authUid = null;
+    remote.localOnly = false;
+    commit({ ...state, meId: null });
+    if (remote.live && wasLocal) afterQueue(() => refresh(true)); // bring the shared data back after a sandbox session
+  },
+
+  /** Real account on the shared database (email + password). */
+  async signUpRemote(input: { email: string; password: string; full_name: string; city: string; interests: string[]; goals: string[]; chapter_id: string | null }): Promise<{ ok: boolean; message?: string }> {
+    const sb = getSupabase();
+    if (!sb || !remote.live) return { ok: false, message: "The shared database is not connected right now." };
+    const { email, password, ...meta } = input;
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: meta } });
+    if (error) return { ok: false, message: error.message };
+    if (!data.session) return { ok: false, message: "Account created. Check your inbox to confirm your email, then sign in." };
+    adoptSession(data.session);
+    return { ok: true };
+  },
+
+  async signInRemote(email: string, password: string): Promise<{ ok: boolean; message?: string }> {
+    const sb = getSupabase();
+    if (!sb || !remote.live) return { ok: false, message: "The shared database is not connected right now." };
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return { ok: false, message: error.message };
+    adoptSession(data.session);
+    return { ok: true };
+  },
 
   signUp(input: { full_name: string; city: string; interests: string[]; goals: string[]; chapter_id: string | null }): string {
     const id = uid("m");
@@ -346,5 +506,13 @@ export const actions = {
     return true;
   },
 
-  resetDemo() { commit(initial()); },
+  resetDemo() {
+    if (remote.live) { // the shared database is never wiped from the browser: just reload it
+      remote.localOnly = false;
+      applyRemote({ meId: null });
+      afterQueue(() => refresh(true));
+      return;
+    }
+    commit(initial());
+  },
 };
