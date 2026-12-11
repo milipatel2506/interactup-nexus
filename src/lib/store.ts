@@ -239,7 +239,12 @@ const uid = (p: string) => `${p}-${Math.random().toString(36).slice(2, 9)}`;
 
 export const actions = {
   /** Demo persona: explore as a seeded member. In live mode its changes stay on this device. */
-  signIn(meId: string) { remote.localOnly = true; commit({ ...state, meId }); },
+  signIn(meId: string) {
+    const sb = getSupabase();
+    if (remote.authUid && sb) { void sb.auth.signOut(); remote.authUid = null; } // leave any real account first so it cannot take over again
+    remote.localOnly = true;
+    commit({ ...state, meId });
+  },
   signOut() {
     const sb = getSupabase();
     if (remote.live && remote.authUid && sb) void sb.auth.signOut();
